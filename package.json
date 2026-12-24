@@ -1,0 +1,45 @@
+{
+  "name": "quicksave",
+  "version": "0.1.0",
+  "description": "Save slots for the app you are building: save its state in the simulator or on Android, load it back in seconds, login included.",
+  "type": "module",
+  "bin": {
+    "quicksave": "bin/quicksave.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:ios": "node --test test/device/ios.js",
+    "test:android": "node --test test/device/android.js",
+    "types": "tsc --noEmit -p ."
+  },
+  "keywords": [
+    "ios",
+    "android",
+    "simulator",
+    "emulator",
+    "simctl",
+    "adb",
+    "keychain",
+    "userdefaults",
+    "app-state",
+    "react-native",
+    "flutter",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hadevs/quicksave.git"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "typescript": "^5.9.0"
+  }
+}

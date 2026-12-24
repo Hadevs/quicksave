@@ -1,0 +1,25 @@
+name: Something did not come back
+description: After a load the app is not as it was
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What is missing or different after the load?
+      description: And where the app keeps it, if you know. A file, UserDefaults, the keychain, SharedPreferences, the Keystore.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: The commands and what they printed
+      render: text
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Device and system
+      placeholder: iPhone 17 simulator with iOS 27.0, Xcode 27.1
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: Please do not attach a slot of a real account. It holds the login.
