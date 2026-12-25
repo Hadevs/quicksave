@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -25,18 +25,32 @@ function run(...args) {
   return stdout;
 }
 
-/** Tries again: a busy simulator does not know an app that was just installed, or loses one that ends quickly. */
-function launch(id, args = [], options = []) {
+/** Starts an app until it did what it should. A busy simulator loses the output, or an app that was just installed. */
+function launch(id, args, options, done) {
   for (let tries = 0; ; tries++) {
-    const { status, stdout, stderr } = spawnSync('xcrun', ['simctl', 'launch', '--terminate-running-process', ...options, device, id, ...args], { encoding: 'utf8', timeout: 100_000 });
-    if (status === 0 || /STATE /.test(stdout)) return stdout;
-    if (tries === 5) throw new Error(stderr);
-    spawnSync('sleep', ['2']);
+    const { stdout, stderr } = spawnSync('xcrun', ['simctl', 'launch', '--terminate-running-process', ...options, device, id, ...args], { encoding: 'utf8', timeout: 100_000 });
+    const result = done(stdout);
+    if (result) return result;
+    if (tries === 9) throw new Error(`${id} does not start: ${stderr || stdout}`);
+    spawnSync('sleep', ['3']);
   }
 }
 
 /** What the app itself sees. */
-const state = () => JSON.parse(/STATE (.*)/.exec(launch(APP, ['--report'], ['--console']))[1]);
+const state = () => JSON.parse(launch(APP, ['--report'], ['--console'], (out) => /STATE (.*)/.exec(out)?.[1]));
+
+/** Waits until the app says that it has written everything. */
+function play() {
+  const name = `/tmp/played-${process.pid}.txt`; // a path inside the simulator
+  const file = join(homedir(), 'Library/Developer/CoreSimulator/Devices', device, 'data', name);
+  launch(APP, ['--play', 'member', '--rare'], [`--stdout=${name}`], () => {
+    for (let i = 0; i < 60; i++) {
+      if (existsSync(file) && readFileSync(file, 'utf8').includes('PLAYED')) return true;
+      spawnSync('sleep', ['0.5']);
+    }
+    return false;
+  });
+}
 
 const appProcess = () => new RegExp(`^\\s*(\\d+) .*/Devices/${device}/data/Containers/Bundle/.*Corner`, 'm').exec(execFileSync('ps', ['-Axww', '-o', 'pid=,args='], { encoding: 'utf8' }))?.[1];
 
@@ -72,10 +86,9 @@ after(() => {
 test('a running app is saved and goes on running', () => {
   run('reset', '--no-launch');
   assert.deepEqual(state(), NEW);
-  launch(APP, ['--play', 'member', '--rare']);
-  for (let i = 0; i < 100 && !appProcess(); i++) spawnSync('sleep', ['0.1']);
-  spawnSync('sleep', ['3']);
+  play();
   const pid = appProcess();
+  assert.ok(pid);
   const slot = JSON.parse(run('save', 'member', '--json'));
   assert.equal(slot.app.version, '1.4');
   assert.deepEqual(slot.contents.keychain, { saved: 5, skipped: 0 });
@@ -131,7 +144,7 @@ test('an app with the same app group is stopped, and named', () => {
   for (const [key, value] of [['CFBundleIdentifier', 'dev.quicksave.sister'], ['CFBundleName', 'Sister']]) execFileSync('plutil', ['-replace', key, '-string', value, join(sister, 'Info.plist')]);
   execFileSync('codesign', ['--force', '--sign', '-', sister], { stdio: 'ignore' });
   simctl('install', device, sister);
-  launch('dev.quicksave.sister');
+  launch('dev.quicksave.sister', [], [], (out) => /: \d+/.test(out));
   assert.match(run('load', 'member', '--app', APP, '--no-launch'), /Sister shares data with this app/);
   assert.doesNotMatch(execFileSync('ps', ['-Axww', '-o', 'args='], { encoding: 'utf8' }), new RegExp(`/Devices/${device}/data/Containers/Bundle/.*Corner`));
   simctl('uninstall', device, 'dev.quicksave.sister');
